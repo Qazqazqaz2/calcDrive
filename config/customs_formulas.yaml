@@ -14,14 +14,21 @@ customs_fees:
   over_max_fee: 100000
 
 # --- ЕТС физлица до 3 лет ---
-ets_physical_u3:
+# --- Единые ставки таможенных пошлин для ФИЗЛИЦ (актуально 2026) ---
+
+ets_physical_u3:  # до 3 лет — по стоимости в EUR + мин. €/см³
   bands:
-    - {max_eur: 8500, percent: 54, min_eur_per_cm3: 2.5}
-    - {max_eur: 16700, percent: 48, min_eur_per_cm3: 3.5}
-    - {max_eur: 42300, percent: 48, min_eur_per_cm3: 5.5}
-    - {max_eur: 84500, percent: 48, min_eur_per_cm3: 7.5}
-    - {max_eur: 169000, percent: 48, min_eur_per_cm3: 15.0}
+    - {max_eur: 8500,    percent: 54, min_eur_per_cm3: 2.5}
+    - {max_eur: 16700,   percent: 48, min_eur_per_cm3: 3.5}
+    - {max_eur: 42300,   percent: 48, min_eur_per_cm3: 5.5}
+    - {max_eur: 84500,   percent: 48, min_eur_per_cm3: 7.5}
+    - {max_eur: 169000,  percent: 48, min_eur_per_cm3: 15.0}
     - {max_eur: 999999999, percent: 48, min_eur_per_cm3: 20.0}
+
+# Для >3 лет теперь нет процентов — только €/см³ по объёму
+ets_physical_over_3:
+  "3to5": [1.5, 1.7, 2.5, 2.7, 3.0, 3.6]
+  "o7":   [3.0, 3.2, 3.5, 4.8, 5.0, 5.7]
 
 # --- Электромобили (физлица >3 лет) ---
 ets_physical_electric:
@@ -30,10 +37,6 @@ ets_physical_electric:
 # --- ДВС физлица >3 лет ---
 ets_physical_volume_cc_breakpoints: [1000, 1500, 1800, 2300, 3000, 999999999]
 
-ets_physical_eur_per_cm3:
-  "3to5": [3.5, 3.7, 4.0, 5.5, 6.0, 6.5]
-  "5to7": [3.5, 3.7, 4.0, 5.5, 6.0, 6.5]
-  "o7":   [3.5, 3.7, 4.2, 5.8, 6.5, 7.0]
 
 # --- Юрлица ---
 legal_duty:

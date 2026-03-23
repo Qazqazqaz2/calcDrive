@@ -168,7 +168,11 @@ class RussianCustomsCalculator(ICustomsCalculator):
                 else:
                     # age!=u3: пошлина = rate(€/см3 по объёму)*объём*EUR_курс
                     breakpoints = cfg.ets_physical_volume_cc_breakpoints
-                    rates = cfg.ets_physical_eur_per_cm3[age_code]
+                    rates = (
+                        cfg.ets_physical_over_3.three_to_five
+                        if age_code == "3to5"
+                        else cfg.ets_physical_over_3.over_seven
+                    )
                     idx = 0
                     for i, bp in enumerate(breakpoints):
                         if vol <= bp:

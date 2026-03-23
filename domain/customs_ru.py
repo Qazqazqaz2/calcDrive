@@ -28,34 +28,47 @@ def calculate_ets_duty_physical(
     engine_type: str,
     eur_rub: float,
 ) -> float:
+    """
+    Расчёт пошлины для физлиц по актуальным ставкам 2025–2026
+    """
     cfg = get_customs_formulas()
-    vol = int(volume_cm3)
-    if engine_type == "electric":
-        vol = 0
-
+    vol = int(volume_cm3) if engine_type != "electric" else 0
     value_eur = taxable_value_rub / eur_rub
 
     if age_category == "u3":
+        # До 3 лет — по стоимости + минимум по объёму
         for band in cfg.ets_physical_u3.bands:
-            if value_eur < band.max_eur:
+            if value_eur <= band.max_eur:
                 pct = band.percent / 100.0
                 from_pct = taxable_value_rub * pct
                 from_min = band.min_eur_per_cm3 * vol * eur_rub
                 return max(from_pct, from_min)
-        return 0.0
+        # Если больше последнего диапазона — используем последний
+        last = cfg.ets_physical_u3.bands[-1]
+        from_pct = taxable_value_rub * (last.percent / 100.0)
+        from_min = last.min_eur_per_cm3 * vol * eur_rub
+        return max(from_pct, from_min)
 
+    # Старше 3 лет
     if vol == 0:
+        # Электромобили > 3 лет
         return taxable_value_rub * cfg.ets_physical_electric.duty_percent_over_3_years
 
-    rates = cfg.ets_physical_eur_per_cm3[age_category]
+    # ДВС старше 3 лет — только по объёму
+    if age_category == "3to5":
+        rates = cfg.ets_physical_over_3.three_to_five
+    else:
+        rates = cfg.ets_physical_over_3.over_seven
+
     breakpoints = cfg.ets_physical_volume_cc_breakpoints
-    idx = 0
+    idx = len(rates) - 1
     for i, bp in enumerate(breakpoints):
         if vol <= bp:
             idx = i
             break
-    rate = rates[idx] if idx < len(rates) else rates[-1]
-    return rate * vol * eur_rub
+
+    rate_eur_cm3 = rates[idx]
+    return round(rate_eur_cm3 * vol * eur_rub, 2)
 
 
 def _pick_legal_band(

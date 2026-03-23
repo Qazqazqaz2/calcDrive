@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 
 # Singleton
 _config: "CustomsFormulasConfig | None" = None
@@ -36,6 +36,16 @@ class EtsPhysicalU3Section(BaseModel):
 
 class EtsPhysicalElectricSection(BaseModel):
     duty_percent_over_3_years: float
+
+
+class EtsPhysicalOver3Section(BaseModel):
+    """
+    YAML ключи: { "3to5": [...], "o7": [...] }
+    Domain-коды: three_to_five / over_seven.
+    """
+
+    three_to_five: list[float] = Field(validation_alias="3to5")
+    over_seven: list[float] = Field(validation_alias="o7")
 
 
 class ExciseBracket(BaseModel):
@@ -101,20 +111,12 @@ class CustomsFormulasConfig(BaseModel):
     ets_physical_u3: EtsPhysicalU3Section
     ets_physical_electric: EtsPhysicalElectricSection
     ets_physical_volume_cc_breakpoints: list[int]
-    ets_physical_eur_per_cm3: dict[str, list[float]]
+    ets_physical_over_3: EtsPhysicalOver3Section
     legal_duty: dict[str, Any]
     recycling: RecyclingSection
     excise_rub_per_hp: list[ExciseBracket]
     nds_rate: float
     clearance: ClearanceSection
-
-    @field_validator("ets_physical_eur_per_cm3")
-    @classmethod
-    def check_age_keys(cls, v: dict[str, list[float]]) -> dict[str, list[float]]:
-        for key in ("3to5", "5to7", "o7"):
-            if key not in v:
-                raise ValueError(f"ets_physical_eur_per_cm3 must contain '{key}'")
-        return v
 
 
 def init_customs_formulas(path: str | Path) -> CustomsFormulasConfig:
