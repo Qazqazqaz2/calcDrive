@@ -66,23 +66,24 @@ class BlackDriveCalculator:
         rate = await self.currency.get_rate(data.currency)
         price_rub = data.price_in_currency * rate
 
-        # 2. Получаем таможенные платежи (TKS)
+        # 2. Получаем таможенные платежи (сборы, пошлина, утильсбор, оформление)
         customs_data = await self.customs.calculate(data)
 
         # 3. Считаем специфичные для страны расходы
         logistics_rub, commission_rub = await strategy.calculate_logistics_and_commission(
             price_rub, rate, self.currency
         )
-
-        # 4. Итоговая сумма
+        
         total_rub = (
-            price_rub + 
-            customs_data.duty + 
-            customs_data.customs_fee + 
-            customs_data.recycling_fee + 
-            customs_data.clearance_expenses + 
-            settings.BROKER_FEE_RUB + 
-            logistics_rub + 
+            price_rub +
+            customs_data.duty +
+            customs_data.customs_fee +
+            customs_data.recycling_fee +
+            customs_data.clearance_expenses +
+            customs_data.excise +
+            customs_data.nds +
+            settings.BROKER_FEE_RUB +
+            logistics_rub +
             commission_rub
         )
 

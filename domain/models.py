@@ -17,11 +17,13 @@ class CalcInputDTO:
 
 @dataclass
 class CustomsResultDTO:
-    """Результат от таможенного API (TKS)"""
+    """Результат расчёта таможенных платежей (формулы РФ)"""
     customs_fee: float       # Таможенные сборы
     duty: float              # Пошлина
     recycling_fee: float     # Утильсбор
     clearance_expenses: float # Оформление
+    excise: float = 0.0      # Акциз (если учитывается в расчёте)
+    nds: float = 0.0         # НДС (если учитывается в расчёте)
 
 @dataclass
 class FinalCalculationDTO:

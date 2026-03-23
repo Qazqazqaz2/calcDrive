@@ -1,6 +1,7 @@
 import asyncio
 import logging
 from datetime import datetime
+from pathlib import Path
 
 from aiogram import Bot, Dispatcher, Router, F
 from aiogram.filters import CommandStart
@@ -11,11 +12,12 @@ from aiogram.enums import ParseMode
 
 # === Импорты из наших модулей ===
 from core.config import settings
+from core.customs_formulas import init_customs_formulas
 from tg_bot.middlewares.subscribe import SubscriptionMiddleware
 from tg_bot.handlers import calc_fsm
 
 from infrastructure.currency import CBRCurrencyProvider
-from infrastructure.tks_client import CustomsCalculator
+from infrastructure.tks_client import RussianCustomsCalculator
 from domain.calculator import BlackDriveCalculator
 from domain.interfaces import IDatabase, ICurrencyProvider
 
@@ -169,8 +171,16 @@ async def main():
         logger.error("BOT_TOKEN не найден в .env файле!")
         return
 
+    _root = Path(__file__).resolve().parent
+    _formulas_path = Path(settings.CUSTOMS_FORMULAS_YAML)
+    if not _formulas_path.is_absolute():
+        _formulas_path = _root / _formulas_path
+    init_customs_formulas(_formulas_path)
+    logger.info("Константы расчёта таможни загружены из %s", _formulas_path)
+
     currency_provider = CBRCurrencyProvider()
-    customs_calculator = CustomsCalculator()
+    customs_calculator = RussianCustomsCalculator(currency_provider) 
+    
     db = SQLiteDatabase()
     
     calculator = BlackDriveCalculator(

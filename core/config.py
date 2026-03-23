@@ -20,6 +20,9 @@ class Settings(BaseSettings):
     UAE_LOGISTICS_USD: float = 2000.0
     UAE_COMMISSION_USD: float = 2500.0
 
+    # Путь к YAML с константами таможни (относительно каталога проекта или абсолютный)
+    CUSTOMS_FORMULAS_YAML: str = "config/customs_formulas.yaml"
+
     model_config = SettingsConfigDict(env_file=".env")
 
     def get_admin_usernames(self) -> List[str]:
