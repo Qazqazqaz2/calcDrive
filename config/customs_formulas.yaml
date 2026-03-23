@@ -1,10 +1,6 @@
-# =============================================================================
-# Константы и таблицы для расчёта таможни (РФ / ЕАЭС).
-# Редактируйте значения здесь — без правок кода.
-# =============================================================================
-version: 1
+version: 2
 
-# --- Таможенные сборы за оформление (верхняя граница таможенной стоимости ₽, вкл.) ---
+# --- Таможенные сборы ---
 customs_fees:
   bands:
     - {max_rub: 200000, fee: 1231}
@@ -15,137 +11,215 @@ customs_fees:
     - {max_rub: 5500000, fee: 25000}
     - {max_rub: 7000000, fee: 30000}
     - {max_rub: 10000000, fee: 40000}
-  over_max_fee: 73860
+  over_max_fee: 100000
 
-# --- ЕТС: физлица, до 3 лет (коридоры стоимости в EUR) ---
+# --- ЕТС физлица до 3 лет ---
 ets_physical_u3:
   bands:
     - {max_eur: 8500, percent: 54, min_eur_per_cm3: 2.5}
-    - {max_eur: 16701, percent: 48, min_eur_per_cm3: 3.5}
-    - {max_eur: 42301, percent: 48, min_eur_per_cm3: 5.5}
-    - {max_eur: 84501, percent: 48, min_eur_per_cm3: 7.5}
-    - {max_eur: 169001, percent: 48, min_eur_per_cm3: 15.0}
+    - {max_eur: 16700, percent: 48, min_eur_per_cm3: 3.5}
+    - {max_eur: 42300, percent: 48, min_eur_per_cm3: 5.5}
+    - {max_eur: 84500, percent: 48, min_eur_per_cm3: 7.5}
+    - {max_eur: 169000, percent: 48, min_eur_per_cm3: 15.0}
     - {max_eur: 999999999, percent: 48, min_eur_per_cm3: 20.0}
 
-# --- ЕТС: физлица, старше 3 лет: электро — доля от таможенной стоимости ---
+# --- Электромобили (физлица >3 лет) ---
 ets_physical_electric:
   duty_percent_over_3_years: 0.15
 
-# --- ЕТС: физлица, старше 3 лет, ДВС: €/см³ по возрастам (6 ступеней объёма) ---
+# --- ДВС физлица >3 лет ---
 ets_physical_volume_cc_breakpoints: [1000, 1500, 1800, 2300, 3000, 999999999]
 
 ets_physical_eur_per_cm3:
-  "3to5": [3.0, 3.2, 3.5, 4.8, 5.0, 5.7]
-  "5to7": [3.0, 3.2, 3.5, 4.8, 5.0, 5.7]
-  "o7": [3.0, 3.2, 3.5, 4.8, 5.7, 5.7]
+  "3to5": [3.5, 3.7, 4.0, 5.5, 6.0, 6.5]
+  "5to7": [3.5, 3.7, 4.0, 5.5, 6.0, 6.5]
+  "o7":   [3.5, 3.7, 4.2, 5.8, 6.5, 7.0]
 
-# --- Юрлица: пошлина по диапазонам объёма (cm³): [lo, hi, duty_fraction, min_eur_per_cm3] ---
+# --- Юрлица ---
 legal_duty:
   petrol:
     u3:
-      - [0, 1000, 0.25, 1.0]
-      - [1001, 1500, 0.25, 1.1]
-      - [1501, 1800, 0.25, 1.25]
-      - [1801, 2300, 0.25, 1.8]
-      - [2301, 3000, 0.25, 1.8]
-      - [3001, 999999999, 0.25, 2.35]
+      - [0, 1000, 0.25, 1.2]
+      - [1001, 1500, 0.25, 1.3]
+      - [1501, 1800, 0.25, 1.5]
+      - [1801, 2300, 0.25, 2.0]
+      - [2301, 3000, 0.25, 2.0]
+      - [3001, 999999999, 0.25, 2.8]
     "3to5":
-      - [0, 1000, 0.25, 0.45]
-      - [1001, 1500, 0.25, 0.5]
-      - [1501, 1800, 0.25, 0.45]
-      - [1801, 3000, 0.25, 0.55]
-      - [3001, 999999999, 0.25, 1.0]
+      - [0, 1000, 0.25, 0.6]
+      - [1001, 1500, 0.25, 0.7]
+      - [1501, 1800, 0.25, 0.65]
+      - [1801, 3000, 0.25, 0.8]
+      - [3001, 999999999, 0.25, 1.2]
     "5to7":
-      - [0, 1000, 0.25, 0.45]
-      - [1001, 1500, 0.25, 0.5]
-      - [1501, 1800, 0.25, 0.45]
-      - [1801, 3000, 0.25, 0.55]
-      - [3001, 999999999, 0.25, 1.0]
+      - [0, 1000, 0.25, 0.6]
+      - [1001, 1500, 0.25, 0.7]
+      - [1501, 1800, 0.25, 0.65]
+      - [1801, 3000, 0.25, 0.8]
+      - [3001, 999999999, 0.25, 1.2]
     o7:
-      - [0, 1000, 0.0, 1.4]
-      - [1001, 1500, 0.0, 1.5]
-      - [1501, 1800, 0.0, 1.6]
-      - [1801, 3000, 0.0, 2.2]
-      - [3001, 999999999, 0.0, 3.2]
+      - [0, 1000, 0.0, 1.8]
+      - [1001, 1500, 0.0, 2.0]
+      - [1501, 1800, 0.0, 2.2]
+      - [1801, 3000, 0.0, 3.0]
+      - [3001, 999999999, 0.0, 4.0]
+
   diesel:
     u3:
-      - [0, 1500, 0.25, 1.2]
-      - [1501, 2500, 0.25, 1.8]
-      - [2501, 999999999, 0.25, 1.25]
+      - [0, 1500, 0.25, 1.4]
+      - [1501, 2500, 0.25, 2.0]
+      - [2501, 999999999, 0.25, 1.6]
     "3to5":
-      - [0, 1500, 0.25, 0.45]
-      - [1501, 2500, 0.25, 0.5]
-      - [2501, 999999999, 0.25, 1.0]
+      - [0, 1500, 0.25, 0.6]
+      - [1501, 2500, 0.25, 0.7]
+      - [2501, 999999999, 0.25, 1.2]
     "5to7":
-      - [0, 1500, 0.25, 0.4]
-      - [1501, 2500, 0.25, 0.5]
-      - [2501, 999999999, 0.25, 1.0]
+      - [0, 1500, 0.25, 0.6]
+      - [1501, 2500, 0.25, 0.7]
+      - [2501, 999999999, 0.25, 1.2]
     o7:
-      - [0, 1500, 0.0, 1.5]
-      - [1501, 2500, 0.0, 2.2]
-      - [2501, 999999999, 0.0, 3.2]
+      - [0, 1500, 0.0, 2.0]
+      - [1501, 2500, 0.0, 3.0]
+      - [2501, 999999999, 0.0, 4.5]
 
-# --- Утильсбор: база (₽) и коэффициенты ---
+# --- УТИЛЬСБОР (ключевая часть 2026) ---
+# --- УТИЛЬСБОР (полностью переделан под реальную таблицу 2026) ---
 recycling:
   base_rub: 20000
-  physical:
-    # Пороги мощности для применения коэффициентов вместо фиксированной ставки
-    luxury_hp_electric: 80
-    luxury_hp_hybrid: 160
-    luxury_hp_ice: 160
-    # Фиксированные ставки для новых (0-3 лет) и старых (3-5 лет) автомобилей мощностью до порога
-    fixed_new_rub: 3400
-    fixed_old_rub: 5200
-  # Коэффициенты для электромобилей и последовательных гибридов (юрлица)
-  electric_legal_hp:
-    - {max_hp: 80, coeff_new: 40.04, coeff_old: 70.44}
-    - {max_hp: 100, coeff_new: 49.56, coeff_old: 82.08}
-    - {max_hp: 130, coeff_new: 65.88, coeff_old: 95.64}
-    - {max_hp: 160, coeff_new: 78.00, coeff_old: 111.36}
-    - {max_hp: 190, coeff_new: 92.40, coeff_old: 129.72}
-    - {max_hp: 220, coeff_new: 109.68, coeff_old: 151.20}
-    - {max_hp: 250, coeff_new: 129.96, coeff_old: 176.16}
-    - {max_hp: 280, coeff_new: 153.96, coeff_old: 205.20}
-    - {max_hp: 999999, coeff_new: 182.40, coeff_old: 239.04}
-  electric_legal_over_500_coeff: 239.04  # для совместимости (значение из последней строки)
-  # Коэффициенты для ДВС и гибридов (кроме последовательных) – взяты для объёма 1.0-2.0 л (наиболее массовый)
-  ice_legal_hp:
-    - {max_hp: 160, coeff_new: 40.04, coeff_old: 70.44}
-    - {max_hp: 190, coeff_new: 45.00, coeff_old: 74.64}
-    - {max_hp: 220, coeff_new: 47.64, coeff_old: 79.20}
-    - {max_hp: 250, coeff_new: 50.52, coeff_old: 83.88}
-    - {max_hp: 280, coeff_new: 57.12, coeff_old: 91.92}
-    - {max_hp: 310, coeff_new: 64.56, coeff_old: 100.56}
-    - {max_hp: 340, coeff_new: 72.96, coeff_old: 110.16}
-    - {max_hp: 370, coeff_new: 83.16, coeff_old: 120.60}
-    - {max_hp: 400, coeff_new: 94.80, coeff_old: 132.00}
-    - {max_hp: 430, coeff_new: 108.00, coeff_old: 144.60}
-    - {max_hp: 460, coeff_new: 123.24, coeff_old: 158.40}
-    - {max_hp: 500, coeff_new: 140.40, coeff_old: 173.40}
-    - {max_hp: 999999, coeff_new: 160.08, coeff_old: 189.84}
-  # Коэффициенты для ДВС мощностью свыше 350 л.с. (оставлено для совместимости, но в новой таблице уже учтено)
-  ice_legal_over_350:
-    base_coeff: 239.0
-    per_hp_above_350: 0.5
+
   vehicle_multipliers:
     motorcycle_physical: 0.3
     motorcycle_legal: 0.35
     pickup_legal: 1.15
 
-# --- СТП: акциз (₽ за 1 л.с. по ступеням мощности) ---
+  # ====================== ФИЗЛИЦА ======================
+  physical_ev_hybrid_bands:  # EV + последовательные гибриды
+    - {max_hp: 80,    coeff_new: 0.17,  coeff_old: 0.26}
+    - {max_hp: 100,   coeff_new: 49.56, coeff_old: 82.08}
+    - {max_hp: 130,   coeff_new: 65.88, coeff_old: 95.64}
+    - {max_hp: 160,   coeff_new: 78.00, coeff_old: 111.36}
+    - {max_hp: 190,   coeff_new: 92.40, coeff_old: 129.72}
+    - {max_hp: 220,   coeff_new: 109.68, coeff_old: 151.20}
+    - {max_hp: 250,   coeff_new: 129.96, coeff_old: 176.16}
+    - {max_hp: 280,   coeff_new: 153.96, coeff_old: 205.20}
+    - {max_hp: 999999, coeff_new: 182.40, coeff_old: 239.04}
+
+  physical_ice_1to2_bands:  # 1.0–2.0 л
+    - {max_hp: 160,    coeff_new: 0.17,  coeff_old: 0.26}
+    - {max_hp: 190,    coeff_new: 45.00, coeff_old: 74.64}
+    - {max_hp: 220,    coeff_new: 47.64, coeff_old: 79.20}
+    - {max_hp: 250,    coeff_new: 50.52, coeff_old: 83.88}
+    - {max_hp: 280,    coeff_new: 57.12, coeff_old: 91.92}
+    - {max_hp: 310,    coeff_new: 64.56, coeff_old: 100.56}
+    - {max_hp: 340,    coeff_new: 72.96, coeff_old: 110.16}
+    - {max_hp: 370,    coeff_new: 83.16, coeff_old: 120.60}
+    - {max_hp: 400,    coeff_new: 94.80, coeff_old: 132.00}
+    - {max_hp: 430,    coeff_new: 108.00, coeff_old: 144.60}
+    - {max_hp: 460,    coeff_new: 123.24, coeff_old: 158.40}
+    - {max_hp: 500,    coeff_new: 140.40, coeff_old: 173.40}
+    - {max_hp: 999999, coeff_new: 160.08, coeff_old: 189.84}
+
+  physical_ice_2to3_bands:  # 2.0–3.0 л
+    - {max_hp: 160,    coeff_new: 0.17,   coeff_old: 0.26}
+    - {max_hp: 190,    coeff_new: 115.34, coeff_old: 172.80}
+    - {max_hp: 220,    coeff_new: 118.20, coeff_old: 175.08}
+    - {max_hp: 250,    coeff_new: 120.12, coeff_old: 177.60}
+    - {max_hp: 280,    coeff_new: 126.00, coeff_old: 183.00}
+    - {max_hp: 310,    coeff_new: 131.04, coeff_old: 188.52}
+    - {max_hp: 340,    coeff_new: 136.32, coeff_old: 193.68}
+    - {max_hp: 370,    coeff_new: 141.72, coeff_old: 199.08}
+    - {max_hp: 400,    coeff_new: 147.48, coeff_old: 204.72}
+    - {max_hp: 430,    coeff_new: 153.36, coeff_old: 210.48}
+    - {max_hp: 460,    coeff_new: 159.48, coeff_old: 216.36}
+    - {max_hp: 500,    coeff_new: 165.84, coeff_old: 222.36}
+    - {max_hp: 999999, coeff_new: 172.44, coeff_old: 228.60}
+
+  # ====================== ЮРЛИЦА ======================
+  legal_ev_hybrid_bands:
+    - {max_hp: 80,     coeff_new: 40.04, coeff_old: 70.44}
+    - {max_hp: 100,    coeff_new: 49.56, coeff_old: 82.08}
+    - {max_hp: 130,    coeff_new: 65.88, coeff_old: 95.64}
+    - {max_hp: 160,    coeff_new: 78.00, coeff_old: 111.36}
+    - {max_hp: 190,    coeff_new: 92.40, coeff_old: 129.72}
+    - {max_hp: 220,    coeff_new: 109.68, coeff_old: 151.20}
+    - {max_hp: 250,    coeff_new: 129.96, coeff_old: 176.16}
+    - {max_hp: 280,    coeff_new: 153.96, coeff_old: 205.20}
+    - {max_hp: 999999, coeff_new: 182.40, coeff_old: 239.04}
+
+  legal_ice_1to2_bands:
+    - {max_hp: 160,    coeff_new: 40.04, coeff_old: 70.44}
+    - {max_hp: 190,    coeff_new: 45.00, coeff_old: 74.64}
+    - {max_hp: 220,    coeff_new: 47.64, coeff_old: 79.20}
+    - {max_hp: 250,    coeff_new: 50.52, coeff_old: 83.88}
+    - {max_hp: 280,    coeff_new: 57.12, coeff_old: 91.92}
+    - {max_hp: 310,    coeff_new: 64.56, coeff_old: 100.56}
+    - {max_hp: 340,    coeff_new: 72.96, coeff_old: 110.16}
+    - {max_hp: 370,    coeff_new: 83.16, coeff_old: 120.60}
+    - {max_hp: 400,    coeff_new: 94.80, coeff_old: 132.00}
+    - {max_hp: 430,    coeff_new: 108.00, coeff_old: 144.60}
+    - {max_hp: 460,    coeff_new: 123.24, coeff_old: 158.40}
+    - {max_hp: 500,    coeff_new: 140.40, coeff_old: 173.40}
+    - {max_hp: 999999, coeff_new: 160.08, coeff_old: 189.84}
+
+  legal_ice_2to3_bands:
+    - {max_hp: 160,    coeff_new: 112.52, coeff_old: 170.36}
+    - {max_hp: 190,    coeff_new: 115.34, coeff_old: 172.80}
+    - {max_hp: 220,    coeff_new: 118.20, coeff_old: 175.08}
+    - {max_hp: 250,    coeff_new: 120.12, coeff_old: 177.60}
+    - {max_hp: 280,    coeff_new: 126.00, coeff_old: 183.00}
+    - {max_hp: 310,    coeff_new: 131.04, coeff_old: 188.52}
+    - {max_hp: 340,    coeff_new: 136.32, coeff_old: 193.68}
+    - {max_hp: 370,    coeff_new: 141.72, coeff_old: 199.08}
+    - {max_hp: 400,    coeff_new: 147.48, coeff_old: 204.72}
+    - {max_hp: 430,    coeff_new: 153.36, coeff_old: 210.48}
+    - {max_hp: 460,    coeff_new: 159.48, coeff_old: 216.36}
+    - {max_hp: 500,    coeff_new: 165.84, coeff_old: 222.36}
+    - {max_hp: 999999, coeff_new: 172.44, coeff_old: 228.60}
+
+  legal_ice_3to35_bands:   # 3.0–3.5 л
+    - {max_hp: 160,    coeff_new: 129.20, coeff_old: 197.81}
+    - {max_hp: 190,    coeff_new: 131.76, coeff_old: 200.04}
+    - {max_hp: 220,    coeff_new: 134.40, coeff_old: 202.20}
+    - {max_hp: 250,    coeff_new: 137.16, coeff_old: 204.36}
+    - {max_hp: 280,    coeff_new: 140.52, coeff_old: 207.24}
+    - {max_hp: 310,    coeff_new: 144.00, coeff_old: 212.40}
+    - {max_hp: 340,    coeff_new: 151.92, coeff_old: 217.80}
+    - {max_hp: 370,    coeff_new: 160.32, coeff_old: 224.28}
+    - {max_hp: 400,    coeff_new: 169.20, coeff_old: 231.00}
+    - {max_hp: 430,    coeff_new: 178.44, coeff_old: 237.96}
+    - {max_hp: 460,    coeff_new: 188.28, coeff_old: 245.04}
+    - {max_hp: 500,    coeff_new: 198.60, coeff_old: 252.48}
+    - {max_hp: 999999, coeff_new: 209.52, coeff_old: 260.04}
+
+  legal_ice_over35_bands:  # 3.5+ л
+    - {max_hp: 160,    coeff_new: 164.53, coeff_old: 216.29}
+    - {max_hp: 190,    coeff_new: 167.28, coeff_old: 219.48}
+    - {max_hp: 220,    coeff_new: 170.16, coeff_old: 222.84}
+    - {max_hp: 250,    coeff_new: 173.04, coeff_old: 226.20}
+    - {max_hp: 280,    coeff_new: 176.52, coeff_old: 231.36}
+    - {max_hp: 310,    coeff_new: 180.00, coeff_old: 236.64}
+    - {max_hp: 340,    coeff_new: 186.36, coeff_old: 249.60}
+    - {max_hp: 370,    coeff_new: 192.88, coeff_old: 263.40}
+    - {max_hp: 400,    coeff_new: 199.68, coeff_old: 277.92}
+    - {max_hp: 430,    coeff_new: 206.64, coeff_old: 293.16}
+    - {max_hp: 460,    coeff_new: 213.84, coeff_old: 309.36}
+    - {max_hp: 500,    coeff_new: 221.28, coeff_old: 326.40}
+    - {max_hp: 999999, coeff_new: 229.08, coeff_old: 344.28}
+
+# --- АКЦИЗ ---
 excise_rub_per_hp:
   - {max_hp: 90, rate: 0}
-  - {max_hp: 150, rate: 64}
-  - {max_hp: 200, rate: 613}
-  - {max_hp: 300, rate: 1004}
-  - {max_hp: 400, rate: 1711}
-  - {max_hp: 500, rate: 1771}
-  - {max_hp: 999999, rate: 1829}
+  - {max_hp: 150, rate: 75}
+  - {max_hp: 200, rate: 650}
+  - {max_hp: 300, rate: 1100}
+  - {max_hp: 400, rate: 1800}
+  - {max_hp: 500, rate: 1900}
+  - {max_hp: 999999, rate: 2100}
 
-# --- НДС (база: таможенная стоимость + пошлина + акциз) ---
-nds_rate: 0.22
+# --- НДС ---
+nds_rate: 0.20
 
-# --- Оформление (сопутствующие расходы) ---
+# --- Доп расходы ---
 clearance:
   fixed_rub: 10000
   percent_of_value: 0.0

@@ -24,6 +24,12 @@ class CustomsResultDTO:
     clearance_expenses: float # Оформление
     excise: float = 0.0      # Акциз (если учитывается в расчёте)
     nds: float = 0.0         # НДС (если учитывается в расчёте)
+    customs_fee_formula: str = ""      # Формула: подстановка = результат
+    duty_formula: str = ""
+    excise_formula: str = ""
+    nds_formula: str = ""
+    recycling_fee_formula: str = ""
+    clearance_expenses_formula: str = ""
 
 @dataclass
 class FinalCalculationDTO:
@@ -37,3 +43,6 @@ class FinalCalculationDTO:
     company_commission_rub: float
     total_rub: float
     target_city: str
+    logistics_formula: str = ""
+    broker_fee_formula: str = ""
+    company_commission_formula: str = ""

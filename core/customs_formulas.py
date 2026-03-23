@@ -81,12 +81,18 @@ class RecyclingVehicleMultipliers(BaseModel):
 
 class RecyclingSection(BaseModel):
     base_rub: float
-    physical: RecyclingPhysicalSection
-    electric_legal_hp: list[RecyclingElectricHpRow]
-    electric_legal_over_500_coeff: float
-    ice_legal_hp: list[RecyclingIceHpRow]
-    ice_legal_over_350: RecyclingIceOver350
     vehicle_multipliers: RecyclingVehicleMultipliers
+
+    # Новые точные таблицы 2026
+    physical_ev_hybrid_bands: list[RecyclingElectricHpRow]
+    physical_ice_1to2_bands: list[RecyclingIceHpRow]
+    physical_ice_2to3_bands: list[RecyclingIceHpRow]
+
+    legal_ev_hybrid_bands: list[RecyclingElectricHpRow]
+    legal_ice_1to2_bands: list[RecyclingIceHpRow]
+    legal_ice_2to3_bands: list[RecyclingIceHpRow]
+    legal_ice_3to35_bands: list[RecyclingIceHpRow]
+    legal_ice_over35_bands: list[RecyclingIceHpRow]
 
 
 class CustomsFormulasConfig(BaseModel):

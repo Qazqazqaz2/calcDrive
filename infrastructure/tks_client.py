@@ -89,6 +89,30 @@ class RussianCustomsCalculator(ICustomsCalculator):
 
         customs_fee = calculate_customs_fees(taxable_rub)
 
+        # -----------------------------
+        # Формулы/подстановки (для UI)
+        # -----------------------------
+        cfg = get_customs_formulas()
+
+        # Таможенные сборы (таблица по ТС ₽)
+        chosen_fee = cfg.customs_fees.over_max_fee
+        chosen_max = None
+        for band in cfg.customs_fees.bands:
+            if taxable_rub <= band.max_rub:
+                chosen_fee = band.fee
+                chosen_max = band.max_rub
+                break
+        if chosen_max is not None:
+            customs_fee_formula = (
+                f"Решение: сборы = {chosen_fee:.2f} ₽ при ТС <= {chosen_max:.2f} ₽; "
+                f"подстановка: ТС={taxable_rub:.2f} ₽; результат={customs_fee:.2f} ₽"
+            )
+        else:
+            customs_fee_formula = (
+                f"Решение: сборы = {chosen_fee:.2f} ₽ при ТС > max; "
+                f"подстановка: ТС={taxable_rub:.2f} ₽; результат={customs_fee:.2f} ₽"
+            )
+
         if client_type == "physical":
             duty = calculate_ets_duty_physical(
                 taxable_value_rub=taxable_rub,
@@ -106,9 +130,104 @@ class RussianCustomsCalculator(ICustomsCalculator):
                 eur_rub=eur_rub,
             )
 
+        # Пошлина (с подробной формулой)
+        if client_type == "physical":
+            vol = int(data.volume_cm3 or 0)
+            value_eur = taxable_rub / eur_rub
+
+            if engine_type == "electric":
+                if age_code == "u3":
+                    # В domain для electric vol сбрасывается в 0 => min-часть = 0
+                    band = next((b for b in cfg.ets_physical_u3.bands if value_eur < b.max_eur), None)
+                    pct = band.percent if band else cfg.ets_physical_u3.bands[-1].percent
+                    duty_formula = (
+                        f"Решение: для до 3 лет (u3) пошлина = max(ТС*({pct:.0f}%)/100, min)=ТС*{pct:.2f}%/100; "
+                        f"подстановка: ТС={taxable_rub:.2f} ₽; результат={duty:.2f} ₽"
+                    )
+                else:
+                    duty_fraction = cfg.ets_physical_electric.duty_percent_over_3_years
+                    pct = duty_fraction * 100
+                    duty_formula = (
+                        f"Решение: для electric и age!=u3 пошлина = ТС*{pct:.2f}% (ТС*{duty_fraction:.4f}); "
+                        f"подстановка: ТС={taxable_rub:.2f} ₽; результат={duty:.2f} ₽"
+                    )
+            else:
+                if age_code == "u3":
+                    band = next((b for b in cfg.ets_physical_u3.bands if value_eur < b.max_eur), None)
+                    pct = (band.percent / 100.0) if band else (cfg.ets_physical_u3.bands[-1].percent / 100.0)
+                    min_eur = band.min_eur_per_cm3 if band else cfg.ets_physical_u3.bands[-1].min_eur_per_cm3
+                    from_pct = taxable_rub * pct
+                    from_min = min_eur * vol * eur_rub
+                    duty_formula = (
+                        "Решение: пошлина = max(ТС*процент, мин_евро_за_см3*объём*EUR_курс). "
+                        f"подстановка: ТС={taxable_rub:.2f} ₽, процент={pct*100:.2f}%, "
+                        f"объём={vol} см³, EUR_курс={eur_rub:.4f} ₽. "
+                        f"Считаем: ТС*{pct*100:.2f}%={from_pct:.2f} ₽; "
+                        f"и {min_eur:.2f}*{vol}*{eur_rub:.4f}={from_min:.2f} ₽; результат={duty:.2f} ₽"
+                    )
+                else:
+                    # age!=u3: пошлина = rate(€/см3 по объёму)*объём*EUR_курс
+                    breakpoints = cfg.ets_physical_volume_cc_breakpoints
+                    rates = cfg.ets_physical_eur_per_cm3[age_code]
+                    idx = 0
+                    for i, bp in enumerate(breakpoints):
+                        if vol <= bp:
+                            idx = i
+                            break
+                    rate = rates[idx]
+                    duty_formula = (
+                        "Решение: пошлина = rate(€/см³ по объёму)*объём*EUR_курс. "
+                        f"подстановка: объём={vol} см³, rate={rate:.2f} €/см³, EUR_курс={eur_rub:.4f} ₽. "
+                        f"Считаем: {rate:.2f}*{vol}*{eur_rub:.4f}={duty:.2f} ₽"
+                    )
+        else:
+            # Юрлица: повторяем max(% от ТС, min €/см3 * объём * курс) по таблицам YAML
+            vol = int(data.volume_cm3 or 0)
+            et = "diesel" if engine_type == "diesel" else "petrol"
+            rows = cfg.legal_duty[et][age_code]
+            chosen = None
+            for lo, hi, pct, eur_cm3 in rows:
+                pass
+            # rows валидационно приведены как list[list[Any]]; tут удобнее достать как в customs_ru
+            # Повторяем логики _pick_legal_band: lo<=v<=hi
+            chosen_pct = None
+            chosen_eur = None
+            for r in rows:
+                lo, hi, pct, eur_cm3 = r
+                if lo <= vol <= hi:
+                    chosen_pct, chosen_eur = float(pct), float(eur_cm3)
+                    break
+            if chosen_pct is None or chosen_eur is None:
+                # fallback последняя строка
+                lo, hi, pct, eur_cm3 = rows[-1]
+                chosen_pct, chosen_eur = float(pct), float(eur_cm3)
+            from_pct = taxable_rub * chosen_pct
+            from_min = chosen_eur * vol * eur_rub
+            duty_formula = (
+                "Решение: для legal пошлина = max(ТС*доля, min_евро_за_см3*объём*EUR_курс). "
+                f"подстановка: ТС={taxable_rub:.2f} ₽, доля={chosen_pct*100:.2f}%, объём={vol} см³, "
+                f"EUR_курс={eur_rub:.4f} ₽, min={chosen_eur:.2f} €/см³. "
+                f"Считаем: ТС*{chosen_pct:.4f}={from_pct:.2f} ₽; {chosen_eur:.2f}*{vol}*{eur_rub:.4f}={from_min:.2f} ₽; "
+                f"результат={duty:.2f} ₽"
+            )
+
         # СТП (совокупный таможенный платеж): акциз + НДС — и для физлица, как в калькуляторе tks.ru
         excise_rub, nds_rub = RussianCustomsCalculator._excise_and_nds(
             taxable_rub, duty, data.power_hp
+        )
+
+        excise_rate = excise_rate_for_hp(data.power_hp)
+        nds_rate = cfg.nds_rate
+        excise_formula = (
+            "Решение: акциз = мощность_лс * ставка_акциза. "
+            f"подстановка: мощность={data.power_hp} л.с., ставка={excise_rate:.2f} ₽/л.с.; "
+            f"Считаем: {data.power_hp}*{excise_rate:.2f}={excise_rub:.2f} ₽"
+        )
+        nds_base = taxable_rub + duty + excise_rub
+        nds_formula = (
+            "Решение: НДС = (ТС + пошлина + акциз) * ставка_НДС. "
+            f"подстановка: ТС={taxable_rub:.2f} ₽, пошлина={duty:.2f} ₽, акциз={excise_rub:.2f} ₽, ставка={nds_rate:.2f}. "
+            f"Считаем: ({taxable_rub:.2f}+{duty:.2f}+{excise_rub:.2f})*{nds_rate:.2f}={nds_rub:.2f} ₽"
         )
 
         recycling_fee = calculate_recycling_fee(
@@ -123,11 +242,73 @@ class RussianCustomsCalculator(ICustomsCalculator):
         clr = get_customs_formulas().clearance
         clearance_expenses = clr.fixed_rub + clr.percent_of_value * taxable_rub
 
+        # Формула утильсбора (коэфф. или фикс)
+        recycling_cfg = cfg.recycling
+        is_new = age_code == "u3"
+        hp = int(data.power_hp)
+        recycling_fee_formula = ""
+        # Формула утильсбора должна совпадать с domain/customs_ru.py (таблицы по bands).
+        is_physical = client_type.lower() == "physical"
+        vol = int(data.volume_cm3 or 0)
+        is_ev_or_seq_hybrid = engine_type in ("electric", "hybrid_series")
+
+        if is_ev_or_seq_hybrid:
+            bands_key = "physical_ev_hybrid_bands" if is_physical else "legal_ev_hybrid_bands"
+        else:
+            if vol > 3000 and is_physical:
+                bands_key = "legal_ice_3to35_bands" if vol <= 3500 else "legal_ice_over35_bands"
+            else:
+                if vol <= 2000:
+                    bands_key = "physical_ice_1to2_bands" if is_physical else "legal_ice_1to2_bands"
+                elif vol <= 3000:
+                    bands_key = "physical_ice_2to3_bands" if is_physical else "legal_ice_2to3_bands"
+                elif vol <= 3500:
+                    bands_key = "legal_ice_3to35_bands"
+                else:
+                    bands_key = "legal_ice_over35_bands"
+
+        bands = getattr(recycling_cfg, bands_key)
+
+        chosen_row = bands[-1]
+        for row in bands:
+            if hp <= row.max_hp:
+                chosen_row = row
+                break
+
+        coeff_from_band = chosen_row.coeff_new if is_new else chosen_row.coeff_old
+        multiplier = 1.0
+        vm = recycling_cfg.vehicle_multipliers
+        if vehicle_type == "motorcycle":
+            multiplier *= vm.motorcycle_physical if is_physical else vm.motorcycle_legal
+        if vehicle_type == "pickup" and not is_physical:
+            multiplier *= vm.pickup_legal
+
+        total_coeff = coeff_from_band * multiplier
+        recycling_fee_formula = (
+            "Решение: утильсбор = base_rub * coeff_selected (по bands) * множители типа ТС. "
+            f"подстановка: base={recycling_cfg.base_rub:.2f} ₽; bands={bands_key}; "
+            f"мощность={hp} л.с. <= {chosen_row.max_hp} => coeff={coeff_from_band:.4f}; "
+            f"множитель типа ТС={multiplier:.4f}. "
+            f"Считаем: {recycling_cfg.base_rub:.2f}*{total_coeff:.4f}={recycling_fee:.2f} ₽"
+        )
+
+        clearance_formula = (
+            "Решение: оформление = fixed + percent * ТС. "
+            f"подстановка: fixed={clr.fixed_rub:.2f} ₽, percent={clr.percent_of_value:.6f}, ТС={taxable_rub:.2f} ₽. "
+            f"Считаем: {clr.fixed_rub:.2f}+{clr.percent_of_value:.6f}*{taxable_rub:.2f}={clearance_expenses:.2f} ₽"
+        )
+
         return CustomsResultDTO(
             customs_fee=customs_fee,
             duty=duty,
             recycling_fee=recycling_fee,
             clearance_expenses=clearance_expenses,
             excise=excise_rub,
-            nds=nds_rub
+            nds=nds_rub,
+            customs_fee_formula=customs_fee_formula,
+            duty_formula=duty_formula,
+            excise_formula=excise_formula,
+            nds_formula=nds_formula,
+            recycling_fee_formula=recycling_fee_formula,
+            clearance_expenses_formula=clearance_formula,
         )

@@ -73,6 +73,46 @@ class BlackDriveCalculator:
         logistics_rub, commission_rub = await strategy.calculate_logistics_and_commission(
             price_rub, rate, self.currency
         )
+
+        # Формулы для UI (прозрачность расчётов)
+        logistics_formula = ""
+        broker_fee_formula = f"Решение: комиссия брокера = {settings.BROKER_FEE_RUB:.2f} ₽ (фикс)."
+        company_commission_formula = ""
+
+        if data.country == "Корея":
+            krw_rate = await self.currency.get_rate("KRW")
+            logistics_formula = (
+                "Решение: логистика = KOREA_LOGISTICS_KRW * курс(KRW). "
+                f"подстановка: {settings.KOREA_LOGISTICS_KRW:.2f}*{krw_rate:.6f}={logistics_rub:.2f} ₽"
+            )
+            company_commission_formula = (
+                f"Решение: комиссия BlackDrive = KOREA_COMMISSION_RUB = {settings.KOREA_COMMISSION_RUB:.2f} ₽ (фикс)."
+            )
+        elif data.country == "Китай":
+            cny_rate = await self.currency.get_rate("CNY")
+            usd_rate = await self.currency.get_rate("USD")
+            logistics_formula = (
+                "Решение: логистика = CHINA_LOGISTICS_CNY * курс(CNY). "
+                f"подстановка: {settings.CHINA_LOGISTICS_CNY:.2f}*{cny_rate:.6f}={logistics_rub:.2f} ₽"
+            )
+            company_commission_formula = (
+                "Решение: комиссия BlackDrive = CHINA_COMMISSION_USD * курс(USD). "
+                f"подстановка: {settings.CHINA_COMMISSION_USD:.2f}*{usd_rate:.6f}={commission_rub:.2f} ₽"
+            )
+        elif data.country == "ОАЭ":
+            usd_rate = await self.currency.get_rate("USD")
+            logistics_formula = (
+                "Решение: логистика = UAE_LOGISTICS_USD * курс(USD). "
+                f"подстановка: {settings.UAE_LOGISTICS_USD:.2f}*{usd_rate:.6f}={logistics_rub:.2f} ₽"
+            )
+            company_commission_formula = (
+                "Решение: комиссия BlackDrive = UAE_COMMISSION_USD * курс(USD). "
+                f"подстановка: {settings.UAE_COMMISSION_USD:.2f}*{usd_rate:.6f}={commission_rub:.2f} ₽"
+            )
+        else:
+            # на случай новых стратегий
+            logistics_formula = f"Решение: логистика рассчитана стратегией для {data.country}."
+            company_commission_formula = f"Решение: комиссия рассчитана стратегией для {data.country}."
         
         total_rub = (
             price_rub +
@@ -96,5 +136,8 @@ class BlackDriveCalculator:
             broker_fee=settings.BROKER_FEE_RUB,
             company_commission_rub=commission_rub,
             total_rub=total_rub,
-            target_city=strategy.target_city
+            target_city=strategy.target_city,
+            logistics_formula=logistics_formula,
+            broker_fee_formula=broker_fee_formula,
+            company_commission_formula=company_commission_formula,
         )

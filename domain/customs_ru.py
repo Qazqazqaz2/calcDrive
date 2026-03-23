@@ -103,40 +103,47 @@ def calculate_recycling_fee(
 ) -> float:
     cfg = get_customs_formulas().recycling
     hp = max(int(power_hp), 0)
-    is_new = age_category == "u3"
-    phys = cfg.physical
-    vm = cfg.vehicle_multipliers
+    vol = max(int(engine_volume_cc), 0)
+    is_new = age_category == "u3"               # до 3 лет
+    is_physical = client_type.lower() == "physical"
 
-    if client_type == "physical":
-        if engine_type == "electric" and hp <= phys.luxury_hp_electric:
-            return float(phys.fixed_new_rub if is_new else phys.fixed_old_rub)
-        if engine_type in ("hybrid_parallel", "hybrid_series") and hp <= phys.luxury_hp_hybrid:
-            return float(phys.fixed_new_rub if is_new else phys.fixed_old_rub)
-        if engine_type not in ("electric", "hybrid_parallel", "hybrid_series") and hp <= phys.luxury_hp_ice:
-            return float(phys.fixed_new_rub if is_new else phys.fixed_old_rub)
+    # Определяем, EV/последовательный гибрид или ДВС
+    is_ev_or_seq_hybrid = engine_type in ("electric", "hybrid_series")
 
-    coeff: float
-    if engine_type == "electric":
-        coeff = cfg.electric_legal_over_500_coeff
-        for row in cfg.electric_legal_hp:
-            if hp <= row.max_hp:
-                coeff = row.coeff_new if is_new else row.coeff_old
-                break
-    else:
-        coeff = cfg.ice_legal_over_350.base_coeff
-        for row in cfg.ice_legal_hp:
-            if hp <= row.max_hp:
-                coeff = row.coeff_new if is_new else row.coeff_old
-                break
+    # Выбор нужной таблицы коэффициентов
+    if is_ev_or_seq_hybrid:
+        bands_key = "physical_ev_hybrid_bands" if is_physical else "legal_ev_hybrid_bands"
+    else:  # ДВС
+        if vol > 3000 and is_physical:
+            # Физлица > 3.0 л → приравниваются к юрлицам (коммерческий импорт)
+            if vol <= 3500:
+                bands_key = "legal_ice_3to35_bands"
+            else:
+                bands_key = "legal_ice_over35_bands"
         else:
-            o = cfg.ice_legal_over_350
-            coeff = o.base_coeff + max(0, hp - 350) * o.per_hp_above_350
+            if vol <= 2000:
+                bands_key = "physical_ice_1to2_bands" if is_physical else "legal_ice_1to2_bands"
+            elif vol <= 3000:
+                bands_key = "physical_ice_2to3_bands" if is_physical else "legal_ice_2to3_bands"
+            elif vol <= 3500:
+                bands_key = "legal_ice_3to35_bands"
+            else:
+                bands_key = "legal_ice_over35_bands"
 
+    bands = getattr(cfg, bands_key)
+
+    # Находим подходящий коэффициент по мощности
+    coeff = bands[-1].coeff_old  # дефолт — последний ряд
+    for row in bands:
+        if hp <= row.max_hp:
+            coeff = row.coeff_new if is_new else row.coeff_old
+            break
+
+    # Множители для спецтехники
+    vm = cfg.vehicle_multipliers
     if vehicle_type == "motorcycle":
-        coeff *= (
-            vm.motorcycle_physical if client_type == "physical" else vm.motorcycle_legal
-        )
-    if vehicle_type == "pickup" and client_type != "physical":
+        coeff *= vm.motorcycle_physical if is_physical else vm.motorcycle_legal
+    if vehicle_type == "pickup" and not is_physical:
         coeff *= vm.pickup_legal
 
     return round(cfg.base_rub * coeff, 2)
