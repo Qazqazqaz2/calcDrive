@@ -93,7 +93,8 @@ recycling:
   vehicle_multipliers:
     motorcycle_physical: 0.3
     motorcycle_legal: 0.35
-    pickup_legal: 1.15
+
+    
 
   # ====================== ФИЗЛИЦА ======================
   physical_ev_hybrid_bands:  # EV + последовательные гибриды
@@ -208,6 +209,11 @@ recycling:
     - {max_hp: 460,    coeff_new: 213.84, coeff_old: 309.36}
     - {max_hp: 500,    coeff_new: 221.28, coeff_old: 326.40}
     - {max_hp: 999999, coeff_new: 229.08, coeff_old: 344.28}
+
+  pickup_legal:
+    base_rub: 150000
+    u3_coeff: 6.13      # до 3 лет
+    over3_coeff: 8.91   # старше 3 лет
 
 # --- АКЦИЗ ---
 excise_rub_per_hp:

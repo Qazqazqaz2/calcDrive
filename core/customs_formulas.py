@@ -86,8 +86,12 @@ class RecyclingIceOver350(BaseModel):
 class RecyclingVehicleMultipliers(BaseModel):
     motorcycle_physical: float
     motorcycle_legal: float
-    pickup_legal: float
 
+class RecyclingPickupLegal(BaseModel):
+    """Отдельный конфиг утильсбора ТОЛЬКО для пикапов юр. лиц"""
+    base_rub: float
+    u3_coeff: float      # до 3 лет
+    over3_coeff: float   # старше 3 лет
 
 class RecyclingSection(BaseModel):
     base_rub: float
@@ -103,6 +107,8 @@ class RecyclingSection(BaseModel):
     legal_ice_2to3_bands: list[RecyclingIceHpRow]
     legal_ice_3to35_bands: list[RecyclingIceHpRow]
     legal_ice_over35_bands: list[RecyclingIceHpRow]
+
+    pickup_legal: RecyclingPickupLegal
 
 
 class CustomsFormulasConfig(BaseModel):
