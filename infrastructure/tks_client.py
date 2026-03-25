@@ -61,13 +61,34 @@ class RussianCustomsCalculator(ICustomsCalculator):
 
     @staticmethod
     def _excise_and_nds(
-        taxable_rub: float, duty: float, power_hp: int
+        taxable_rub: float,
+        duty: float,
+        power_hp: int,
+        *,
+        vehicle_type: str,
+        engine_type: str,
+        client_type: str,
     ) -> tuple[float, float]:
-        """Акциз и НДС по СТП: база НДС = таможенная стоимость + пошлина + акциз."""
-        rate = excise_rate_for_hp(power_hp)
-        excise_rub = round(float(power_hp) * rate, 2)
-        nds_base = taxable_rub + duty + excise_rub
-        nds_rub = round(nds_base * get_customs_formulas().nds_rate, 2)
+        """
+        Акциз:
+          1) все электро авто и электро мотоциклы,
+          2) все мотоциклы,
+          3) все авто при юр. лице.
+        НДС: для любого транспорта только при юр. лице.
+        """
+        is_auto = vehicle_type in ("passenger", "pickup")
+        is_motorcycle = vehicle_type == "motorcycle"
+        is_electric = engine_type == "electric"
+        is_legal = client_type == "legal"
+
+        apply_excise = is_motorcycle or (is_electric and is_auto) or (is_auto and is_legal)
+        rate = excise_rate_for_hp(power_hp) if apply_excise else 0.0
+        excise_rub = round(float(power_hp) * rate, 2) if apply_excise else 0.0
+
+        nds_rub = 0.0
+        if is_legal:
+            nds_base = taxable_rub + duty + excise_rub
+            nds_rub = round(nds_base * get_customs_formulas().nds_rate, 2)
         return excise_rub, nds_rub
 
     async def calculate(self, data: CalcInputDTO) -> CustomsResultDTO:
@@ -128,6 +149,7 @@ class RussianCustomsCalculator(ICustomsCalculator):
                 age_category=age_code,
                 engine_type=engine_type,
                 eur_rub=eur_rub,
+                vehicle_type=vehicle_type,
             )
 
         # Пошлина (с подробной формулой)
@@ -185,54 +207,112 @@ class RussianCustomsCalculator(ICustomsCalculator):
                         f"Считаем: {rate:.2f}*{vol}*{eur_rub:.4f}={duty:.2f} ₽"
                     )
         else:
-            # Юрлица: повторяем max(% от ТС, min €/см3 * объём * курс) по таблицам YAML
+            # Юрлица: либо отдельные правила для пикапов, либо таблицы YAML.
             vol = int(data.volume_cm3 or 0)
-            et = "diesel" if engine_type == "diesel" else "petrol"
-            rows = cfg.legal_duty[et][age_code]
-            chosen = None
-            for lo, hi, pct, eur_cm3 in rows:
-                pass
-            # rows валидационно приведены как list[list[Any]]; tут удобнее достать как в customs_ru
-            # Повторяем логики _pick_legal_band: lo<=v<=hi
-            chosen_pct = None
-            chosen_eur = None
-            for r in rows:
-                lo, hi, pct, eur_cm3 = r
-                if lo <= vol <= hi:
+            if vehicle_type == "pickup" and age_code in ("3to5", "5to7", "o7"):
+                if age_code == "3to5":
+                    chosen_pct = 0.10 if vol <= 2500 else 0.15
+                    chosen_eur = 0.0
+                    from_pct = taxable_rub * chosen_pct
+                    from_min = 0.0
+                    duty_formula = (
+                        "Решение: пикап (юрлицо) пошлина по таблице: "
+                        "для 3–5 лет: <=2500 см³ → 10%, иначе 15%. "
+                        f"подстановка: ТС={taxable_rub:.2f} ₽, объём={vol} см³, доля={chosen_pct*100:.2f}%. "
+                        f"Считаем: {taxable_rub:.2f}*{chosen_pct:.4f}={from_pct:.2f} ₽; результат={duty:.2f} ₽"
+                    )
+                elif age_code == "5to7":
+                    if vol <= 2500:
+                        chosen_pct = 0.10
+                        chosen_eur = 0.13
+                    else:
+                        chosen_pct = 0.15
+                        chosen_eur = 0.0
+                    from_pct = taxable_rub * chosen_pct
+                    from_min = chosen_eur * vol * eur_rub
+                    duty_formula = (
+                        "Решение: пикап (юрлицо) пошлина по таблице: "
+                        "для 5–7 лет: <=2500 см³ → max(10% от ТС, 0.13 €/см³*объём*курс), иначе 15%. "
+                        f"подстановка: ТС={taxable_rub:.2f} ₽, объём={vol} см³, доля={chosen_pct*100:.2f}%, "
+                        f"EUR_курс={eur_rub:.4f} ₽, min={chosen_eur:.2f} €/см³. "
+                        f"Считаем: ТС*{chosen_pct:.4f}={from_pct:.2f} ₽; min={chosen_eur:.2f}*{vol}*{eur_rub:.4f}={from_min:.2f} ₽; "
+                        f"результат={duty:.2f} ₽"
+                    )
+                else:  # o7
+                    chosen_pct = 0.0
+                    chosen_eur = 1.0
+                    from_pct = 0.0
+                    from_min = chosen_eur * vol * eur_rub
+                    duty_formula = (
+                        "Решение: пикап (юрлицо) пошлина по таблице: "
+                        ">7 лет → 1 €/см³ * объём * курс. "
+                        f"подстановка: объём={vol} см³, EUR_курс={eur_rub:.4f} ₽, rate={chosen_eur:.2f} €/см³. "
+                        f"Считаем: {chosen_eur:.2f}*{vol}*{eur_rub:.4f}={from_min:.2f} ₽; результат={duty:.2f} ₽"
+                    )
+            else:
+                # Общий случай: max(% от ТС, min €/см3 * объём * курс) по таблицам YAML
+                et = "diesel" if engine_type == "diesel" else "petrol"
+                rows = cfg.legal_duty[et][age_code]
+                chosen_pct = None
+                chosen_eur = None
+                for r in rows:
+                    lo, hi, pct, eur_cm3 = r
+                    if lo <= vol <= hi:
+                        chosen_pct, chosen_eur = float(pct), float(eur_cm3)
+                        break
+                if chosen_pct is None or chosen_eur is None:
+                    lo, hi, pct, eur_cm3 = rows[-1]
                     chosen_pct, chosen_eur = float(pct), float(eur_cm3)
-                    break
-            if chosen_pct is None or chosen_eur is None:
-                # fallback последняя строка
-                lo, hi, pct, eur_cm3 = rows[-1]
-                chosen_pct, chosen_eur = float(pct), float(eur_cm3)
-            from_pct = taxable_rub * chosen_pct
-            from_min = chosen_eur * vol * eur_rub
-            duty_formula = (
-                "Решение: для legal пошлина = max(ТС*доля, min_евро_за_см3*объём*EUR_курс). "
-                f"подстановка: ТС={taxable_rub:.2f} ₽, доля={chosen_pct*100:.2f}%, объём={vol} см³, "
-                f"EUR_курс={eur_rub:.4f} ₽, min={chosen_eur:.2f} €/см³. "
-                f"Считаем: ТС*{chosen_pct:.4f}={from_pct:.2f} ₽; {chosen_eur:.2f}*{vol}*{eur_rub:.4f}={from_min:.2f} ₽; "
-                f"результат={duty:.2f} ₽"
-            )
+                from_pct = taxable_rub * chosen_pct
+                from_min = chosen_eur * vol * eur_rub
+                duty_formula = (
+                    "Решение: для legal пошлина = max(ТС*доля, min_евро_за_см3*объём*EUR_курс). "
+                    f"подстановка: ТС={taxable_rub:.2f} ₽, доля={chosen_pct*100:.2f}%, объём={vol} см³, "
+                    f"EUR_курс={eur_rub:.4f} ₽, min={chosen_eur:.2f} €/см³. "
+                    f"Считаем: ТС*{chosen_pct:.4f}={from_pct:.2f} ₽; {chosen_eur:.2f}*{vol}*{eur_rub:.4f}={from_min:.2f} ₽; "
+                    f"результат={duty:.2f} ₽"
+                )
 
         # СТП (совокупный таможенный платеж): акциз + НДС — и для физлица, как в калькуляторе tks.ru
         excise_rub, nds_rub = RussianCustomsCalculator._excise_and_nds(
-            taxable_rub, duty, data.power_hp
+            taxable_rub,
+            duty,
+            data.power_hp,
+            vehicle_type=vehicle_type,
+            engine_type=engine_type,
+            client_type=client_type,
         )
 
         excise_rate = excise_rate_for_hp(data.power_hp)
         nds_rate = cfg.nds_rate
-        excise_formula = (
-            "Решение: акциз = мощность_лс * ставка_акциза. "
-            f"подстановка: мощность={data.power_hp} л.с., ставка={excise_rate:.2f} ₽/л.с.; "
-            f"Считаем: {data.power_hp}*{excise_rate:.2f}={excise_rub:.2f} ₽"
-        )
-        nds_base = taxable_rub + duty + excise_rub
-        nds_formula = (
-            "Решение: НДС = (ТС + пошлина + акциз) * ставка_НДС. "
-            f"подстановка: ТС={taxable_rub:.2f} ₽, пошлина={duty:.2f} ₽, акциз={excise_rub:.2f} ₽, ставка={nds_rate:.2f}. "
-            f"Считаем: ({taxable_rub:.2f}+{duty:.2f}+{excise_rub:.2f})*{nds_rate:.2f}={nds_rub:.2f} ₽"
-        )
+        is_auto = vehicle_type in ("passenger", "pickup")
+        is_motorcycle = vehicle_type == "motorcycle"
+        is_electric = engine_type == "electric"
+        is_legal = client_type == "legal"
+        apply_excise = is_motorcycle or (is_electric and is_auto) or (is_auto and is_legal)
+
+        if apply_excise:
+            excise_formula = (
+                "Решение: акциз = мощность_лс * ставка_акциза. "
+                f"подстановка: мощность={data.power_hp} л.с., ставка={excise_rate:.2f} ₽/л.с.; "
+                f"Считаем: {data.power_hp}*{excise_rate:.2f}={excise_rub:.2f} ₽"
+            )
+        else:
+            excise_formula = (
+                "Решение: акциз не применяется по правилу: "
+                "акциз считается только для электро авто/мото, всех мотоциклов, "
+                "и всех авто при юр. лице."
+            )
+
+        if is_legal:
+            nds_base = taxable_rub + duty + excise_rub
+            nds_formula = (
+                "Решение: НДС = (ТС + пошлина + акциз) * ставка_НДС (только для юр. лица). "
+                f"подстановка: ТС={taxable_rub:.2f} ₽, пошлина={duty:.2f} ₽, акциз={excise_rub:.2f} ₽, ставка={nds_rate:.2f}. "
+                f"Считаем: ({taxable_rub:.2f}+{duty:.2f}+{excise_rub:.2f})*{nds_rate:.2f}={nds_rub:.2f} ₽"
+            )
+        else:
+            nds_formula = "Решение: НДС не применяется, т.к. ввозит физ. лицо."
 
         recycling_fee = calculate_recycling_fee(
             vehicle_type=vehicle_type,
@@ -256,45 +336,55 @@ class RussianCustomsCalculator(ICustomsCalculator):
         vol = int(data.volume_cm3 or 0)
         is_ev_or_seq_hybrid = engine_type in ("electric", "hybrid_series")
 
-        if is_ev_or_seq_hybrid:
-            bands_key = "physical_ev_hybrid_bands" if is_physical else "legal_ev_hybrid_bands"
-        else:
-            if vol > 3000 and is_physical:
-                bands_key = "legal_ice_3to35_bands" if vol <= 3500 else "legal_ice_over35_bands"
-            else:
-                if vol <= 2000:
-                    bands_key = "physical_ice_1to2_bands" if is_physical else "legal_ice_1to2_bands"
-                elif vol <= 3000:
-                    bands_key = "physical_ice_2to3_bands" if is_physical else "legal_ice_2to3_bands"
-                elif vol <= 3500:
-                    bands_key = "legal_ice_3to35_bands"
-                else:
-                    bands_key = "legal_ice_over35_bands"
-
-        bands = getattr(recycling_cfg, bands_key)
-
-        chosen_row = bands[-1]
-        for row in bands:
-            if hp <= row.max_hp:
-                chosen_row = row
-                break
-
-        coeff_from_band = chosen_row.coeff_new if is_new else chosen_row.coeff_old
-        multiplier = 1.0
-        vm = recycling_cfg.vehicle_multipliers
-        if vehicle_type == "motorcycle":
-            multiplier *= vm.motorcycle_physical if is_physical else vm.motorcycle_legal
+        # ====================== ОТДЕЛЬНАЯ ЛОГИКА ДЛЯ ПИКАПОВ (юрлица) ======================
         if vehicle_type == "pickup" and not is_physical:
-            multiplier *= vm.pickup_legal
+            pickup_cfg = recycling_cfg.pickup_legal
+            coeff = pickup_cfg.u3_coeff if is_new else pickup_cfg.over3_coeff
+            recycling_fee_formula = (
+                "Решение: утильсбор (пикап юрлицо) = pickup_base_rub * coeff_age. "
+                f"подстановка: base={pickup_cfg.base_rub:.2f} ₽; "
+                f"возраст={'до 3 лет' if is_new else 'старше 3 лет'} => coeff={coeff:.4f}. "
+                f"Считаем: {pickup_cfg.base_rub:.2f}*{coeff:.4f}={recycling_fee:.2f} ₽"
+            )
+        # =================================================================================================
+        else:
+            if is_ev_or_seq_hybrid:
+                bands_key = "physical_ev_hybrid_bands" if is_physical else "legal_ev_hybrid_bands"
+            else:
+                if vol > 3000 and is_physical:
+                    bands_key = "legal_ice_3to35_bands" if vol <= 3500 else "legal_ice_over35_bands"
+                else:
+                    if vol <= 2000:
+                        bands_key = "physical_ice_1to2_bands" if is_physical else "legal_ice_1to2_bands"
+                    elif vol <= 3000:
+                        bands_key = "physical_ice_2to3_bands" if is_physical else "legal_ice_2to3_bands"
+                    elif vol <= 3500:
+                        bands_key = "legal_ice_3to35_bands"
+                    else:
+                        bands_key = "legal_ice_over35_bands"
 
-        total_coeff = coeff_from_band * multiplier
-        recycling_fee_formula = (
-            "Решение: утильсбор = base_rub * coeff_selected (по bands) * множители типа ТС. "
-            f"подстановка: base={recycling_cfg.base_rub:.2f} ₽; bands={bands_key}; "
-            f"мощность={hp} л.с. <= {chosen_row.max_hp} => coeff={coeff_from_band:.4f}; "
-            f"множитель типа ТС={multiplier:.4f}. "
-            f"Считаем: {recycling_cfg.base_rub:.2f}*{total_coeff:.4f}={recycling_fee:.2f} ₽"
-        )
+            bands = getattr(recycling_cfg, bands_key)
+
+            chosen_row = bands[-1]
+            for row in bands:
+                if hp <= row.max_hp:
+                    chosen_row = row
+                    break
+
+            coeff_from_band = chosen_row.coeff_new if is_new else chosen_row.coeff_old
+            multiplier = 1.0
+            vm = recycling_cfg.vehicle_multipliers
+            if vehicle_type == "motorcycle":
+                multiplier *= vm.motorcycle_physical if is_physical else vm.motorcycle_legal
+
+            total_coeff = coeff_from_band * multiplier
+            recycling_fee_formula = (
+                "Решение: утильсбор = base_rub * coeff_selected (по bands) * множители типа ТС. "
+                f"подстановка: base={recycling_cfg.base_rub:.2f} ₽; bands={bands_key}; "
+                f"мощность={hp} л.с. <= {chosen_row.max_hp} => coeff={coeff_from_band:.4f}; "
+                f"множитель типа ТС={multiplier:.4f}. "
+                f"Считаем: {recycling_cfg.base_rub:.2f}*{total_coeff:.4f}={recycling_fee:.2f} ₽"
+            )
 
         clearance_formula = (
             "Решение: оформление = fixed + percent * ТС. "

@@ -94,8 +94,29 @@ def calculate_duty_legal(
     age_category: str,
     engine_type: str,
     eur_rub: float,
+    vehicle_type: str | None = None,
 ) -> float:
     vol = max(int(volume_cm3), 0)
+
+    # Пикапы: отдельные правила (таблица из ТЗ) по возрасту/объёму.
+    # Применяем независимо от типа топлива (иначе пикапы "бензин" уезжают в общие YAML-таблицы).
+    if vehicle_type == "pickup" and age_category in ("3to5", "5to7", "o7"):
+        # Диапазоны объёма: <=2500, 2500..2800, >2800
+        if age_category == "3to5":
+            pct = 0.10 if vol <= 2500 else 0.15
+            em = 0.0
+            return max(taxable_value_rub * pct, em * vol * eur_rub)
+        if age_category == "5to7":
+            if vol <= 2500:
+                pct = 0.10
+                em = 0.13
+            else:
+                pct = 0.15
+                em = 0.0
+            return max(taxable_value_rub * pct, em * vol * eur_rub)
+        # age_category == "o7"
+        return round(1.0 * vol * eur_rub, 2)
+
     et = "diesel" if engine_type == "diesel" else "petrol"
     ld = get_customs_formulas().legal_duty[et]
     rows = ld[age_category]
@@ -114,12 +135,21 @@ def calculate_recycling_fee(
     engine_type: str,
     client_type: str,
 ) -> float:
+    """Утильсбор 2026. Пикапы юр.лиц — отдельный конфиг, всё остальное — по старым правилам."""
     cfg = get_customs_formulas().recycling
     hp = max(int(power_hp), 0)
     vol = max(int(engine_volume_cc), 0)
     is_new = age_category == "u3"               # до 3 лет
     is_physical = client_type.lower() == "physical"
 
+    # ====================== ОТДЕЛЬНАЯ ЛОГИКА ДЛЯ ПИКАПОВ (юрлица) ======================
+    if vehicle_type == "pickup" and not is_physical:
+        pickup_cfg = cfg.pickup_legal
+        coeff = pickup_cfg.u3_coeff if is_new else pickup_cfg.over3_coeff
+        return round(pickup_cfg.base_rub * coeff, 2)
+    # ================================================================================
+
+    # Всё остальное (легковые авто, мотоциклы, физлица-пикапы) — по старым формулам
     # Определяем, EV/последовательный гибрид или ДВС
     is_ev_or_seq_hybrid = engine_type in ("electric", "hybrid_series")
 
@@ -128,7 +158,6 @@ def calculate_recycling_fee(
         bands_key = "physical_ev_hybrid_bands" if is_physical else "legal_ev_hybrid_bands"
     else:  # ДВС
         if vol > 3000 and is_physical:
-            # Физлица > 3.0 л → приравниваются к юрлицам (коммерческий импорт)
             if vol <= 3500:
                 bands_key = "legal_ice_3to35_bands"
             else:
@@ -146,17 +175,15 @@ def calculate_recycling_fee(
     bands = getattr(cfg, bands_key)
 
     # Находим подходящий коэффициент по мощности
-    coeff = bands[-1].coeff_old  # дефолт — последний ряд
+    coeff = bands[-1].coeff_old
     for row in bands:
         if hp <= row.max_hp:
             coeff = row.coeff_new if is_new else row.coeff_old
             break
 
-    # Множители для спецтехники
+    # Множители ТОЛЬКО для мотоциклов
     vm = cfg.vehicle_multipliers
     if vehicle_type == "motorcycle":
         coeff *= vm.motorcycle_physical if is_physical else vm.motorcycle_legal
-    if vehicle_type == "pickup" and not is_physical:
-        coeff *= vm.pickup_legal
 
     return round(cfg.base_rub * coeff, 2)

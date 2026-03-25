@@ -13,6 +13,7 @@ from aiogram.enums import ParseMode
 # === Импорты из наших модулей ===
 from core.config import settings
 from core.customs_formulas import init_customs_formulas
+from core.single_instance import SingleInstanceLock
 from tg_bot.middlewares.subscribe import SubscriptionMiddleware
 from tg_bot.handlers import calc_fsm
 
@@ -172,6 +173,14 @@ async def main():
         return
 
     _root = Path(__file__).resolve().parent
+
+    # Guard: avoid running multiple polling instances with the same BOT_TOKEN.
+    try:
+        lock = SingleInstanceLock.acquire(_root / ".bot.lock")
+    except OSError:
+        logger.error("Бот уже запущен (не удалось получить lock-файл %s). Остановите второй процесс и попробуйте снова.", _root / ".bot.lock")
+        return
+
     _formulas_path = Path(settings.CUSTOMS_FORMULAS_YAML)
     if not _formulas_path.is_absolute():
         _formulas_path = _root / _formulas_path
@@ -212,7 +221,10 @@ async def main():
 
     logger.info("Бот успешно запущен!")
     await bot.delete_webhook(drop_pending_updates=True)
-    await dp.start_polling(bot)
+    try:
+        await dp.start_polling(bot)
+    finally:
+        lock.release()
 
 if __name__ == "__main__":
     try:
