@@ -2,17 +2,21 @@ import asyncio
 import logging
 from datetime import datetime
 from pathlib import Path
+from typing import Optional
+from urllib.parse import quote
+import socket
 
 from aiogram import Bot, Dispatcher, Router, F
 from aiogram.filters import CommandStart
 # В ЭТОЙ СТРОКЕ ДОБАВЛЕН CallbackQuery, InlineKeyboardMarkup и InlineKeyboardButton
 from aiogram.types import Message, CallbackQuery, ReplyKeyboardMarkup, KeyboardButton, InlineKeyboardMarkup, InlineKeyboardButton
 from aiogram.client.default import DefaultBotProperties
+from aiogram.client.session.aiohttp import AiohttpSession
 from aiogram.enums import ParseMode
 
 # === Импорты из наших модулей ===
 from core.config import settings
-from core.customs_formulas import init_customs_formulas
+from core.customs_formulas import init_customs_formulas_from_db_or_yaml
 from core.single_instance import SingleInstanceLock
 from tg_bot.middlewares.subscribe import SubscriptionMiddleware
 from tg_bot.handlers import calc_fsm
@@ -46,6 +50,41 @@ class SQLiteDatabase(IDatabase):
             await db.execute("CREATE TABLE IF NOT EXISTS bot_settings (key TEXT PRIMARY KEY, value TEXT)")
             await db.execute("CREATE TABLE IF NOT EXISTS admins (username TEXT PRIMARY KEY)")
             await db.execute("CREATE TABLE IF NOT EXISTS calc_logs (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, date_time TEXT, country TEXT, transport_type TEXT, currency TEXT, price REAL, total_rub REAL)")
+
+            # Версионируемая конфигурация таможенных формул (YAML --> DB)
+            await db.execute(
+                """
+                CREATE TABLE IF NOT EXISTS customs_formulas_versions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    created_at TEXT NOT NULL,
+                    created_by TEXT,
+                    source TEXT,
+                    base_version_id INTEGER,
+                    data_json TEXT NOT NULL,
+                    is_active INTEGER NOT NULL DEFAULT 0,
+                    comment TEXT
+                )
+                """
+            )
+            await db.execute(
+                """
+                CREATE TABLE IF NOT EXISTS customs_formulas_meta (
+                    key TEXT PRIMARY KEY,
+                    value TEXT
+                )
+                """
+            )
+            # Ручные корректировки курсов валют (админ может выставлять нужные значения).
+            await db.execute(
+                """
+                CREATE TABLE IF NOT EXISTS currency_overrides (
+                    currency_code TEXT PRIMARY KEY,
+                    rate REAL NOT NULL,
+                    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+                )
+                """
+            )
+            await db.execute("CREATE INDEX IF NOT EXISTS idx_cust_formulas_versions_created_at ON customs_formulas_versions(created_at)")
             
             root_admins = settings.get_admin_usernames()
             for root_admin in root_admins:
@@ -62,6 +101,44 @@ class SQLiteDatabase(IDatabase):
             async with db.execute("SELECT value FROM bot_settings WHERE key = ?", (key,)) as cur:
                 row = await cur.fetchone()
                 return row[0] if row else ""
+
+    async def get_currency_overrides(self) -> dict[str, float]:
+        async with aiosqlite.connect(self.db_path) as db:
+            cur = await db.execute("SELECT currency_code, rate FROM currency_overrides")
+            rows = await cur.fetchall()
+        out: dict[str, float] = {}
+        for code, rate in rows:
+            try:
+                out[str(code).upper()] = float(rate)
+            except Exception:
+                continue
+        return out
+
+    async def get_currency_override(self, currency_code: str) -> Optional[float]:
+        overrides = await self.get_currency_overrides()
+        return overrides.get(currency_code.upper().strip())
+
+    async def set_currency_override(self, currency_code: str, rate: float) -> None:
+        code = str(currency_code).upper().strip()
+        rate = float(rate)
+        async with aiosqlite.connect(self.db_path) as db:
+            await db.execute(
+                """
+                INSERT INTO currency_overrides (currency_code, rate, updated_at)
+                VALUES (?, ?, datetime('now'))
+                ON CONFLICT(currency_code) DO UPDATE SET
+                    rate = excluded.rate,
+                    updated_at = datetime('now')
+                """,
+                (code, rate),
+            )
+            await db.commit()
+
+    async def clear_currency_override(self, currency_code: str) -> None:
+        code = str(currency_code).upper().strip()
+        async with aiosqlite.connect(self.db_path) as db:
+            await db.execute("DELETE FROM currency_overrides WHERE currency_code = ?", (code,))
+            await db.commit()
 
     async def set_setting(self, key: str, value: str):
         async with aiosqlite.connect(self.db_path) as db:
@@ -143,12 +220,14 @@ async def check_sub_cb(callback: CallbackQuery, bot: Bot, db: SQLiteDatabase):
 @menu_router.message(F.text.in_(["3. Оставить заявку", "Оставить заявку"]))
 async def request_handler(message: Message, db: SQLiteDatabase):
     manager = await db.get_setting("MANAGER_USERNAME")
-    url = f"https://t.me/{manager.replace('@', '')}?text=Здравствуйте.%20Хотел%20бы%20узнать%20стоимость%20привоза%20автомобиля."
+    ready_text = "Здравствуйте. Хотел бы узнать стоимость привоза автомобиля."
+    url = f"https://t.me/{manager.replace('@', '')}?text={quote(ready_text)}"
     
     markup = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="Написать менеджеру", url=url)]
     ])
-    await message.answer("Нажмите на кнопку ниже, чтобы перейти в диалог с нашим менеджером:", reply_markup=markup)
+    # Inline-кнопка открывает диалог сразу с уже подставленным текстом.
+    await message.answer("Открыть диалог с менеджером:", reply_markup=markup)
 
 @menu_router.message(F.text.in_(["4. Контакты", "Получить консультацию"]))
 async def contacts_handler(message: Message, db: SQLiteDatabase):
@@ -158,8 +237,7 @@ async def contacts_handler(message: Message, db: SQLiteDatabase):
         "Контакты нашей компании:"
     )
     markup = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="Telegram MAX", url=f"https://t.me/{manager.replace('@', '')}")],
-        [InlineKeyboardButton(text="What’s App", url="https://wa.me/79991234567")] 
+        [InlineKeyboardButton(text="Telegram", url=f"https://t.me/{manager.replace('@', '')}")],
     ])
     await message.answer(text, reply_markup=markup, parse_mode=ParseMode.HTML)
 
@@ -184,23 +262,44 @@ async def main():
     _formulas_path = Path(settings.CUSTOMS_FORMULAS_YAML)
     if not _formulas_path.is_absolute():
         _formulas_path = _root / _formulas_path
-    init_customs_formulas(_formulas_path)
-    logger.info("Константы расчёта таможни загружены из %s", _formulas_path)
 
-    currency_provider = CBRCurrencyProvider()
-    customs_calculator = RussianCustomsCalculator(currency_provider) 
-    
     db = SQLiteDatabase()
-    
-    calculator = BlackDriveCalculator(
-        currency_provider=currency_provider,
-        customs_calculator=customs_calculator
-    )
-    
     await db.init_db()
 
-    bot = Bot(token=settings.BOT_TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
+    await init_customs_formulas_from_db_or_yaml(
+        db_path=db.db_path,
+        yaml_path=_formulas_path,
+        created_by="system",
+        comment="Bootstrapped active customs formulas from DB or imported YAML",
+    )
+    logger.info("Активные константы таможни загружены (DB active) из %s", _formulas_path)
+
+    currency_provider = CBRCurrencyProvider(db_path=db.db_path)
+    customs_calculator = RussianCustomsCalculator(currency_provider)
+
+    calculator = BlackDriveCalculator(
+        currency_provider=currency_provider,
+        customs_calculator=customs_calculator,
+    )
+
     dp = Dispatcher()
+
+    # На некоторых серверах IPv6 может быть недоступен.
+    # В aiogram v3 нужно передавать объект AiohttpSession (а не aiohttp.ClientSession),
+    # но внутри AiohttpSession можно принудительно задать TCPConnector(family=AF_INET).
+    aiohttp_session = AiohttpSession()
+    try:
+        # Внутренний коннектор: AiohttpSession хранит init kwargs в _connector_init.
+        aiohttp_session._connector_init["family"] = socket.AF_INET  # type: ignore[attr-defined]
+    except Exception:
+        # Если структура изменилась в версии aiogram — оставляем как есть.
+        pass
+
+    bot = Bot(
+        token=settings.BOT_TOKEN,
+        default=DefaultBotProperties(parse_mode=ParseMode.HTML),
+        session=aiohttp_session,
+    )
 
     dp.workflow_data.update({
         "calculator": calculator,
@@ -220,10 +319,22 @@ async def main():
     dp.include_router(calc_fsm.router)
 
     logger.info("Бот успешно запущен!")
-    await bot.delete_webhook(drop_pending_updates=True)
+
+    # На сервере иногда бывают таймауты до Telegram API.
+    # Нельзя падать из-за delete_webhook: при сетевых проблемах webhook удалить не получится,
+    # но polling всё равно можно продолжить.
+    try:
+        await bot.delete_webhook(drop_pending_updates=True, request_timeout=10)
+    except Exception as e:
+        logger.warning("Не удалось удалить webhook (продолжаю polling): %s", e)
+
     try:
         await dp.start_polling(bot)
     finally:
+        try:
+            await aiohttp_session.close()
+        except Exception:
+            pass
         lock.release()
 
 if __name__ == "__main__":
